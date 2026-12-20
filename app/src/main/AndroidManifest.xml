@@ -11,7 +11,7 @@
     <application
         android:allowBackup="false"
         android:banner="@drawable/banner"
-        android:icon="@drawable/banner"
+        android:icon="@drawable/icon"
         android:label="Deco TDT"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
 

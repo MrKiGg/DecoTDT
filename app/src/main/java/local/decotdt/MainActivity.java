@@ -26,7 +26,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Reproductor minimo de TDT para el Deco 4K V2 de Euskaltel.
@@ -42,6 +44,10 @@ public class MainActivity extends Activity {
     private static final String PREFS = "decotdt";
     private static final String KEY_LAST = "last";       // indice, formato antiguo
     private static final String KEY_LAST_ID = "last_id"; // id de canal, formato actual
+    private static final String KEY_FAVS = "favs";
+    private static final String KEY_AUDIO_LANG = "audio_lang";
+    private static final String KEY_SUB_LANG = "sub_lang";
+    private static final String KEY_SUBS_ON = "subs_on";
 
     private final List<String> names = new ArrayList<>();
     private final List<Long> ids = new ArrayList<>();
@@ -52,6 +58,11 @@ public class MainActivity extends Activity {
     private int current = 0;
     private int previous = -1;
     private boolean videoAvailable = false;
+    private final Set<Long> favorites = new HashSet<>();
+    private boolean onlyFavorites = false;
+    private List<TvTrackInfo> tracks = new ArrayList<>();
+    private String selectedAudioId = null;
+    private String selectedSubtitleId = null;
     private int lastReason = TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN;
     private String digits = "";
 
@@ -145,20 +156,26 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onTracksChanged(String inputId, List<TvTrackInfo> tracks) {
+            public void onTracksChanged(String inputId, List<TvTrackInfo> newTracks) {
                 Log.i(TAG, "onTracksChanged inputId=" + inputId
-                        + " tracks=" + (tracks == null ? 0 : tracks.size()));
-                if (tracks != null) {
-                    for (TvTrackInfo track : tracks) {
-                        Log.i(TAG, "  track type=" + track.getType() + " id=" + track.getId());
-                    }
+                        + " tracks=" + (newTracks == null ? 0 : newTracks.size()));
+                tracks = newTracks == null ? new ArrayList<TvTrackInfo>() : newTracks;
+                for (TvTrackInfo track : tracks) {
+                    Log.i(TAG, "  track type=" + track.getType() + " id=" + track.getId()
+                            + " lang=" + track.getLanguage());
                 }
+                applyTrackPreferences();
             }
 
             @Override
             public void onTrackSelected(String inputId, int type, String trackId) {
                 Log.i(TAG, "onTrackSelected inputId=" + inputId
                         + " type=" + type + " trackId=" + trackId);
+                if (type == TvTrackInfo.TYPE_AUDIO) {
+                    selectedAudioId = trackId;
+                } else if (type == TvTrackInfo.TYPE_SUBTITLE) {
+                    selectedSubtitleId = trackId;
+                }
             }
 
             @Override
@@ -202,6 +219,13 @@ public class MainActivity extends Activity {
 
         loadChannels();
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        for (String fav : prefs.getStringSet(KEY_FAVS, new HashSet<String>())) {
+            try {
+                favorites.add(Long.parseLong(fav));
+            } catch (NumberFormatException e) {
+                // favorito corrupto: se ignora
+            }
+        }
         long lastId = prefs.getLong(KEY_LAST_ID, -1);
         int byId = ids.indexOf(lastId);
         if (byId >= 0) {
@@ -340,22 +364,185 @@ public class MainActivity extends Activity {
         handler.postDelayed(hideOverlay, 3000);
     }
 
+    private boolean isFavorite(int index) {
+        return index >= 0 && index < ids.size() && favorites.contains(ids.get(index));
+    }
+
+    private void toggleFavorite() {
+        if (ids.isEmpty()) {
+            return;
+        }
+        long id = ids.get(current);
+        if (favorites.contains(id)) {
+            favorites.remove(id);
+            show(names.get(current) + " fuera de favoritos");
+        } else {
+            favorites.add(id);
+            show(names.get(current) + " en favoritos");
+        }
+        Set<String> stored = new HashSet<>();
+        for (Long fav : favorites) {
+            stored.add(String.valueOf(fav));
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putStringSet(KEY_FAVS, stored).apply();
+    }
+
+    // Siguiente canal en una direccion, respetando el modo solo favoritos.
+    private int stepChannel(int direction) {
+        if (ids.isEmpty()) {
+            return current;
+        }
+        for (int i = 1; i <= ids.size(); i++) {
+            int candidate = ((current + direction * i) % ids.size() + ids.size()) % ids.size();
+            if (!onlyFavorites || favorites.isEmpty() || isFavorite(candidate)) {
+                return candidate;
+            }
+        }
+        return current;
+    }
+
+    private List<TvTrackInfo> tracksOfType(int type) {
+        List<TvTrackInfo> out = new ArrayList<>();
+        for (TvTrackInfo track : tracks) {
+            if (track.getType() == type) {
+                out.add(track);
+            }
+        }
+        return out;
+    }
+
+    private String trackLabel(TvTrackInfo track) {
+        String lang = track.getLanguage();
+        CharSequence label = track.getLabel();
+        String base = (label != null && label.length() > 0) ? label.toString()
+                : (lang == null ? track.getId() : lang);
+        return lang == null ? base : base + " (" + lang + ")";
+    }
+
+    private void applyTrackPreferences() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String audioLang = prefs.getString(KEY_AUDIO_LANG, null);
+        if (audioLang != null) {
+            for (TvTrackInfo track : tracksOfType(TvTrackInfo.TYPE_AUDIO)) {
+                if (audioLang.equals(track.getLanguage())) {
+                    tvView.selectTrack(TvTrackInfo.TYPE_AUDIO, track.getId());
+                    break;
+                }
+            }
+        }
+        if (prefs.getBoolean(KEY_SUBS_ON, false)) {
+            String subLang = prefs.getString(KEY_SUB_LANG, null);
+            List<TvTrackInfo> subs = tracksOfType(TvTrackInfo.TYPE_SUBTITLE);
+            TvTrackInfo chosen = null;
+            for (TvTrackInfo track : subs) {
+                if (subLang != null && subLang.equals(track.getLanguage())) {
+                    chosen = track;
+                    break;
+                }
+            }
+            if (chosen == null && !subs.isEmpty()) {
+                chosen = subs.get(0);
+            }
+            if (chosen != null) {
+                tvView.selectTrack(TvTrackInfo.TYPE_SUBTITLE, chosen.getId());
+            }
+        }
+    }
+
+    private void cycleAudio() {
+        List<TvTrackInfo> audios = tracksOfType(TvTrackInfo.TYPE_AUDIO);
+        if (audios.isEmpty()) {
+            show("Sin pistas de audio todavia");
+            return;
+        }
+        int pos = -1;
+        for (int i = 0; i < audios.size(); i++) {
+            if (audios.get(i).getId().equals(selectedAudioId)) {
+                pos = i;
+                break;
+            }
+        }
+        TvTrackInfo next = audios.get((pos + 1) % audios.size());
+        tvView.selectTrack(TvTrackInfo.TYPE_AUDIO, next.getId());
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_AUDIO_LANG, next.getLanguage()).apply();
+        show("Audio: " + trackLabel(next));
+    }
+
+    private void cycleSubtitles() {
+        List<TvTrackInfo> subs = tracksOfType(TvTrackInfo.TYPE_SUBTITLE);
+        if (subs.isEmpty()) {
+            show("Este canal no trae subtitulos");
+            return;
+        }
+        int pos = -1;
+        for (int i = 0; i < subs.size(); i++) {
+            if (subs.get(i).getId().equals(selectedSubtitleId)) {
+                pos = i;
+                break;
+            }
+        }
+        // Ciclo: apagados -> pista 1 -> pista 2 -> ... -> apagados
+        int nextPos = pos + 1;
+        if (nextPos >= subs.size()) {
+            tvView.selectTrack(TvTrackInfo.TYPE_SUBTITLE, null);
+            selectedSubtitleId = null;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_SUBS_ON, false).apply();
+            show("Subtitulos apagados");
+        } else {
+            TvTrackInfo next = subs.get(nextPos);
+            tvView.selectTrack(TvTrackInfo.TYPE_SUBTITLE, next.getId());
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_SUBS_ON, true)
+                    .putString(KEY_SUB_LANG, next.getLanguage()).apply();
+            show("Subtitulos: " + trackLabel(next));
+        }
+    }
+
     private void showList() {
         if (names.isEmpty()) {
             return;
         }
-        String[] items = new String[names.size()];
-        for (int i = 0; i < items.length; i++) {
-            items[i] = (i + 1) + ". " + names.get(i);
+        final List<Integer> visible = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            if (!onlyFavorites || isFavorite(i)) {
+                visible.add(i);
+            }
+        }
+        if (visible.isEmpty()) {
+            show("Sin favoritos: marca el canal actual con la tecla amarilla o menu");
+            onlyFavorites = false;
+            return;
+        }
+        String[] items = new String[visible.size()];
+        int checked = -1;
+        for (int i = 0; i < visible.size(); i++) {
+            int index = visible.get(i);
+            items[i] = (index + 1) + ". " + names.get(index)
+                    + (isFavorite(index) ? "  \u2605" : "");
+            if (index == current) {
+                checked = i;
+            }
         }
         new AlertDialog.Builder(this)
-                .setTitle("Canales")
-                .setSingleChoiceItems(items, current,
+                .setTitle(onlyFavorites ? "Favoritos" : "Canales")
+                .setSingleChoiceItems(items, checked,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface dialog, int which) {
                                 dialog.dismiss();
-                                tune(which);
+                                tune(visible.get(which));
+                            }
+                        })
+                .setNeutralButton(onlyFavorites ? "Ver todos" : "Solo favoritos",
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                onlyFavorites = !onlyFavorites;
+                                dialog.dismiss();
+                                showList();
                             }
                         })
                 .show();
@@ -373,11 +560,27 @@ public class MainActivity extends Activity {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_CHANNEL_UP:
-                tune(current + 1);
+                tune(stepChannel(1));
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_CHANNEL_DOWN:
-                tune(current - 1);
+                tune(stepChannel(-1));
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_PROG_YELLOW:
+                toggleFavorite();
+                return true;
+            case KeyEvent.KEYCODE_PROG_BLUE:
+                onlyFavorites = !onlyFavorites;
+                show(onlyFavorites ? "Modo solo favoritos" : "Todos los canales");
+                return true;
+            case KeyEvent.KEYCODE_CAPTIONS:
+            case KeyEvent.KEYCODE_PROG_GREEN:
+                cycleSubtitles();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK:
+            case KeyEvent.KEYCODE_PROG_RED:
+                cycleAudio();
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:

@@ -53,9 +53,13 @@ adb shell monkey -p local.decotdt -c android.intent.category.LAUNCHER 1
 ```
 
 Mando: flecha arriba/abajo (o canal +/-) cambia de canal, OK abre la lista
-con el canal actual marcado, los numeros saltan al canal por posicion,
-flecha izquierda (o tecla de canal anterior) vuelve al canal anterior y
-atras cancela un numero a medias. Al arrancar vuelve al ultimo canal
+con el canal actual marcado y los favoritos con estrella, los numeros
+saltan al canal por posicion, flecha izquierda (o tecla de canal anterior)
+vuelve al canal anterior y atras cancela un numero a medias. Tecla amarilla
+o menu marca/desmarca el canal actual como favorito; tecla azul alterna el
+modo solo favoritos (tambien desde la lista); tecla verde o de subtitulos
+recorre las pistas de subtitulos y la roja o de audio las de audio,
+recordando el idioma elegido. Al arrancar vuelve al ultimo canal
 (guardado por id, no por posicion).
 
 ## Diagnostico
