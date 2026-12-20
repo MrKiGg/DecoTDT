@@ -284,8 +284,6 @@ public class MainActivity extends Activity {
                 return "INSUFFICIENT_RESOURCE";
             case TvInputManager.VIDEO_UNAVAILABLE_REASON_CAS_UNKNOWN:
                 return "CAS_UNKNOWN";
-            case TvInputManager.VIDEO_UNAVAILABLE_REASON_STOPPED:
-                return "STOPPED";
             default:
                 return "DESCONOCIDO";
         }
