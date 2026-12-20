@@ -305,6 +305,12 @@ public class MainActivity extends Activity {
         // Un numero tecleado a medias no debe saltar despues de cambiar
         // de canal por otra via.
         digits = "";
+        // Las pistas y el motivo son del canal anterior hasta que lleguen
+        // los callbacks del nuevo: no reutilizarlos.
+        tracks = new ArrayList<>();
+        selectedAudioId = null;
+        selectedSubtitleId = null;
+        lastReason = TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN;
         handler.removeCallbacks(commitDigits);
         int target = ((index % ids.size()) + ids.size()) % ids.size();
         if (target != current) {
@@ -395,7 +401,7 @@ public class MainActivity extends Activity {
         }
         for (int i = 1; i <= ids.size(); i++) {
             int candidate = ((current + direction * i) % ids.size() + ids.size()) % ids.size();
-            if (!onlyFavorites || favorites.isEmpty() || isFavorite(candidate)) {
+            if (!onlyFavorites || isFavorite(candidate)) {
                 return candidate;
             }
         }
@@ -569,8 +575,12 @@ public class MainActivity extends Activity {
                 toggleFavorite();
                 return true;
             case KeyEvent.KEYCODE_PROG_BLUE:
-                onlyFavorites = !onlyFavorites;
-                show(onlyFavorites ? "Modo solo favoritos" : "Todos los canales");
+                if (!onlyFavorites && favorites.isEmpty()) {
+                    show("Sin favoritos: marca el canal actual con la tecla amarilla o menu");
+                } else {
+                    onlyFavorites = !onlyFavorites;
+                    show(onlyFavorites ? "Modo solo favoritos" : "Todos los canales");
+                }
                 return true;
             case KeyEvent.KEYCODE_CAPTIONS:
             case KeyEvent.KEYCODE_PROG_GREEN:
