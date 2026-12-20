@@ -278,8 +278,14 @@ public class MainActivity extends Activity {
                 return "BUFFERING";
             case TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY:
                 return "AUDIO_ONLY";
-            case TvInputManager.VIDEO_UNAVAILABLE_REASON_CAS_REJECTING:
-                return "CAS_REJECTING";
+            case TvInputManager.VIDEO_UNAVAILABLE_REASON_NOT_CONNECTED:
+                return "NOT_CONNECTED";
+            case TvInputManager.VIDEO_UNAVAILABLE_REASON_INSUFFICIENT_RESOURCE:
+                return "INSUFFICIENT_RESOURCE";
+            case TvInputManager.VIDEO_UNAVAILABLE_REASON_CAS_UNKNOWN:
+                return "CAS_UNKNOWN";
+            case TvInputManager.VIDEO_UNAVAILABLE_REASON_STOPPED:
+                return "STOPPED";
             default:
                 return "DESCONOCIDO";
         }

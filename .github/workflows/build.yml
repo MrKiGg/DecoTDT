@@ -34,9 +34,17 @@ jobs:
           lines = open('/tmp/build.log', errors='replace').read().splitlines()
           out = []
           for i, line in enumerate(lines):
-              if 'What went wrong:' in line:
-                  out = lines[i:i + 9]
-                  break
+              if re.search(r'\.java:\d+: error:', line):
+                  out.append(line)
+                  for extra in lines[i + 1:i + 5]:
+                      if re.match(r'\s*(symbol|location):', extra):
+                          out.append(extra)
+          out = out[:10]
+          if not out:
+              for i, line in enumerate(lines):
+                  if 'What went wrong:' in line:
+                      out = lines[i:i + 9]
+                      break
           if not out:
               out = [l for l in lines if re.search(
                   r'error:|FAILED|Could not|Execution failed|SDK location|Exception', l)][:10]
