@@ -123,11 +123,6 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onTuned(String inputId) {
-                Log.i(TAG, "onTuned inputId=" + inputId);
-            }
-
-            @Override
             public void onTracksChanged(String inputId, List<TvTrackInfo> tracks) {
                 Log.i(TAG, "onTracksChanged inputId=" + inputId
                         + " tracks=" + (tracks == null ? 0 : tracks.size()));
