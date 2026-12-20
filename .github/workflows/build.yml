@@ -25,10 +25,29 @@ jobs:
       # Si Gradle falla, las lineas clave del error se publican como
       # anotaciones ::error::, visibles en la ejecucion sin iniciar sesion
       # (los logs completos de Actions si la piden).
-      - name: Compilar APK debug
+      # Firma fija si existen los secretos DECO_*; si no, APK debug como
+      # hasta ahora (cada build con firma distinta: hay que desinstalar
+      # antes de instalar). El keystore nunca entra en el repositorio.
+      - name: Compilar APK
+        env:
+          DECO_KEYSTORE_BASE64: ${{ secrets.DECO_KEYSTORE_BASE64 }}
+          DECO_KEYSTORE_PASSWORD: ${{ secrets.DECO_KEYSTORE_PASSWORD }}
+          DECO_KEY_ALIAS: ${{ secrets.DECO_KEY_ALIAS }}
+          DECO_KEY_PASSWORD: ${{ secrets.DECO_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          if ! gradle assembleDebug --stacktrace 2>&1 | tee /tmp/build.log; then
+          TAREA=assembleDebug
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          if [ -n "$DECO_KEYSTORE_BASE64" ]; then
+            echo "$DECO_KEYSTORE_BASE64" | base64 -d > /tmp/decotdt.jks
+            export DECO_KEYSTORE_FILE=/tmp/decotdt.jks
+            TAREA=assembleRelease
+            APK=app/build/outputs/apk/release/app-release.apk
+            echo "Compilando $TAREA con firma fija"
+          else
+            echo "Sin secretos DECO_*: compilando $TAREA con firma efimera"
+          fi
+          if ! gradle $TAREA --stacktrace 2>&1 | tee /tmp/build.log; then
             python3 - <<'PY'
           import re
           lines = open('/tmp/build.log', errors='replace').read().splitlines()
@@ -59,6 +78,8 @@ jobs:
           PY
             exit 1
           fi
+          cp "$APK" /tmp/DecoTDT.apk
+          ls -l /tmp/DecoTDT.apk
 
       - name: Subir log de compilacion
         if: failure()
@@ -71,6 +92,6 @@ jobs:
       - name: Subir APK
         uses: actions/upload-artifact@v4
         with:
-          name: DecoTDT-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DecoTDT-apk
+          path: /tmp/DecoTDT.apk
           if-no-files-found: error

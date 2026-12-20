@@ -40,7 +40,8 @@ public class MainActivity extends Activity {
     private static final String TAG = "DecoTDT";
     private static final String INPUT_ID = "com.technicolor.android.dtvinput/.DtvInputService";
     private static final String PREFS = "decotdt";
-    private static final String KEY_LAST = "last";
+    private static final String KEY_LAST = "last";       // indice, formato antiguo
+    private static final String KEY_LAST_ID = "last_id"; // id de canal, formato actual
 
     private final List<String> names = new ArrayList<>();
     private final List<Long> ids = new ArrayList<>();
@@ -49,12 +50,33 @@ public class MainActivity extends Activity {
     private TvView tvView;
     private TextView overlay;
     private int current = 0;
+    private int previous = -1;
+    private boolean videoAvailable = false;
+    private int lastReason = TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN;
     private String digits = "";
 
     private final Runnable hideOverlay = new Runnable() {
         @Override
         public void run() {
             overlay.setVisibility(View.GONE);
+        }
+    };
+
+    // Solo se avisa en pantalla si pasados unos segundos sigue sin haber
+    // video: TUNING/BUFFERING al cambiar de canal son normales, no errores.
+    private final Runnable showVideoError = new Runnable() {
+        @Override
+        public void run() {
+            if (!videoAvailable && !names.isEmpty()) {
+                if (lastReason == TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL) {
+                    show("Senal debil o sin senal en " + names.get(current));
+                } else if (lastReason == TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY) {
+                    show("Solo audio en " + names.get(current));
+                } else {
+                    show("Sin video en " + names.get(current)
+                            + " (" + reasonName(lastReason) + " " + lastReason + ")");
+                }
+            }
         }
     };
 
@@ -148,21 +170,21 @@ public class MainActivity extends Activity {
             @Override
             public void onVideoAvailable(String inputId) {
                 Log.i(TAG, "onVideoAvailable inputId=" + inputId);
-                if (!names.isEmpty()) {
-                    show("Video OK: " + (current + 1) + ". " + names.get(current));
-                } else {
-                    show("Video OK");
-                }
+                videoAvailable = true;
+                handler.removeCallbacks(showVideoError);
+                // Sin overlay: el nombre del canal ya se mostro al sintonizar.
             }
 
             @Override
             public void onVideoUnavailable(String inputId, int reason) {
                 Log.w(TAG, "onVideoUnavailable inputId=" + inputId
                         + " reason=" + reason + " (" + reasonName(reason) + ")");
-                if (reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL) {
-                    show("Senal debil o sin senal (" + reason + ")");
-                } else {
-                    show("Video no disponible: " + reasonName(reason) + " (" + reason + ")");
+                videoAvailable = false;
+                lastReason = reason;
+                if (reason != TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING
+                        && reason != TvInputManager.VIDEO_UNAVAILABLE_REASON_BUFFERING) {
+                    handler.removeCallbacks(showVideoError);
+                    handler.postDelayed(showVideoError, 4000);
                 }
             }
 
@@ -179,7 +201,16 @@ public class MainActivity extends Activity {
         });
 
         loadChannels();
-        current = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LAST, 0);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        long lastId = prefs.getLong(KEY_LAST_ID, -1);
+        int byId = ids.indexOf(lastId);
+        if (byId >= 0) {
+            current = byId;
+        } else {
+            // Migracion: versiones anteriores guardaban la posicion.
+            int byIndex = prefs.getInt(KEY_LAST, 0);
+            current = (byIndex >= 0 && byIndex < ids.size()) ? byIndex : 0;
+        }
         Log.i(TAG, "onCreate canales=" + ids.size() + " ultimo=" + current
                 + " inputId=" + INPUT_ID);
     }
@@ -198,6 +229,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        handler.removeCallbacks(showVideoError);
         Log.i(TAG, "onStop: tvView.reset()");
         // Libera el sintonizador al salir de la app.
         tvView.reset();
@@ -246,7 +278,18 @@ public class MainActivity extends Activity {
         if (ids.isEmpty()) {
             return;
         }
-        current = ((index % ids.size()) + ids.size()) % ids.size();
+        // Un numero tecleado a medias no debe saltar despues de cambiar
+        // de canal por otra via.
+        digits = "";
+        handler.removeCallbacks(commitDigits);
+        int target = ((index % ids.size()) + ids.size()) % ids.size();
+        if (target != current) {
+            previous = current;
+        }
+        current = target;
+        videoAvailable = false;
+        handler.removeCallbacks(showVideoError);
+        handler.postDelayed(showVideoError, 8000);
         Uri uri = TvContract.buildChannelUri(ids.get(current));
         Log.i(TAG, "tune index=" + current + " nombre=" + names.get(current)
                 + " id=" + ids.get(current) + " uri=" + uri + " inputId=" + INPUT_ID);
@@ -255,13 +298,14 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) {
             // P. ej. SecurityException si el sistema rechaza a esta app:
             // queda en logcat con la traza y resumido en pantalla.
+            handler.removeCallbacks(showVideoError);
             Log.e(TAG, "tune() lanzo " + e.getClass().getName(), e);
             show("Error al sintonizar: " + e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : ": " + e.getMessage()));
             return;
         }
         SharedPreferences.Editor e = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
-        e.putInt(KEY_LAST, current);
+        e.putLong(KEY_LAST_ID, ids.get(current));
         e.apply();
         show((current + 1) + ". " + names.get(current));
     }
@@ -306,12 +350,14 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Canales")
-                .setItems(items, new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        tune(which);
-                    }
-                })
+                .setSingleChoiceItems(items, current,
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                dialog.dismiss();
+                                tune(which);
+                            }
+                        })
                 .show();
     }
 
@@ -335,8 +381,24 @@ public class MainActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
+                digits = "";
+                handler.removeCallbacks(commitDigits);
                 showList();
                 return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_LAST_CHANNEL:
+                if (previous >= 0) {
+                    tune(previous);
+                }
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+                if (!digits.isEmpty()) {
+                    digits = "";
+                    handler.removeCallbacks(commitDigits);
+                    overlay.setVisibility(View.GONE);
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
             default:
                 return super.onKeyDown(keyCode, event);
         }
