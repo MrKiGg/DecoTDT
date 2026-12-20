@@ -2,6 +2,7 @@
 # El id es el numero final de la URI que ves en la app de pruebas de Technicolor.
 # Ejemplo: ETB1 -> content://android.media.tv/channel/10543
 # Puedes poner solo el numero o la URI completa.
+Antena3,10865
 ETB1,10543
 # ETB2,
 # La 1,
