@@ -413,11 +413,9 @@ public class MainActivity extends Activity {
     }
 
     private String trackLabel(TvTrackInfo track) {
+        // TvTrackInfo no expone etiqueta en la API publica: idioma o id.
         String lang = track.getLanguage();
-        CharSequence label = track.getLabel();
-        String base = (label != null && label.length() > 0) ? label.toString()
-                : (lang == null ? track.getId() : lang);
-        return lang == null ? base : base + " (" + lang + ")";
+        return lang == null ? track.getId() : lang;
     }
 
     private void applyTrackPreferences() {
