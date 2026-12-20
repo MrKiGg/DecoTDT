@@ -1,9 +1,46 @@
 # Un canal por linea: nombre,id
 # El id es el numero final de la URI que ves en la app de pruebas de Technicolor.
-# Ejemplo: ETB1 -> content://android.media.tv/channel/10543
+# Ejemplo: ETB1 -> content://android.media.tv/channel/10920
 # Puedes poner solo el numero o la URI completa.
-Antena3,10865
-ETB1,10543
-# ETB2,
-# La 1,
-# La 2,
+# Lista cosechada de la app de pruebas el 2026-12-20; solo TV, sin radios.
+# Orden tipo TDT clasica. Si se reescanea el deco, los ids pueden cambiar.
+ETB1,10920
+ETB2,10918
+La 1 HD,10878
+La 2 HD,10873
+Antena 3,10865
+Cuatro,10898
+Telecinco,10899
+laSexta,10862
+24h HD,10879
+Clan HD,10872
+tdp HD,10882
+neox,10861
+nova,10917
+Boing,10914
+Energy,10915
+FDF,10901
+Divinity,10900
+MEGA,10886
+A3Series,10863
+BeMad tv,10902
+TEN,10866
+DKISS,10869
+DMAX,10928
+TRECE,10922
+Realmadrid TV HD,10867
+VEO 7,10927
+LA SEPTIMA,10870
+SQUIRREL,10871
+SQUIRREL2,10860
+HAMA IKA HD,10913
+TELE 7 HD,10931
+TELEBILBAO HD,10932
+etb1ON,10925
+etb2ON,10923
+La 1 UHD,10889
+La 2 UHD,10890
+A3 UHD,10887
+Telecinco UHD,10874
+UHD-2,10868
+SQUIRREL_SERV_5,10893
